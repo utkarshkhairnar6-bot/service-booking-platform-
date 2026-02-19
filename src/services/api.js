@@ -22,27 +22,25 @@ api.interceptors.request.use(
     (error) => Promise.reject(error)
 );
 
-// Response interceptor — handle 401
+// Response interceptor — handle global errors (e.g., 401 Unauthorized)
 api.interceptors.response.use(
     (response) => response,
     (error) => {
-        if (error.response?.status === 401) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.href = '/login';
+        if (error.response && error.response.status === 401) {
+            // Optional: Redirect to login or clear token
+            // localStorage.removeItem('token');
+            // window.location.href = '/login';
         }
         return Promise.reject(error);
     }
 );
 
-// ─── Auth ───
 export const authAPI = {
     login: (credentials) => api.post('/auth/login', credentials),
     register: (data) => api.post('/auth/register', data),
     getProfile: () => api.get('/auth/profile'),
 };
 
-// ─── Services ───
 export const servicesAPI = {
     getAll: (params) => api.get('/services', { params }),
     getById: (id) => api.get(`/services/${id}`),
@@ -52,22 +50,47 @@ export const servicesAPI = {
     getCategories: () => api.get('/services/categories'),
 };
 
-// ─── Bookings ───
 export const bookingsAPI = {
-    create: (data) => api.post('/bookings', data),
+    // User: create booking
+    // Map 'service' (id string) to 'service_id' for backend compatibility
+    create: (data) => api.post('/bookings', { ...data, service_id: data.service || data.service_id }),
+
+    // User: get my bookings
     getMyBookings: () => api.get('/bookings/my'),
-    getAll: (params) => api.get('/bookings', { params }),
-    getById: (id) => api.get(`/bookings/${id}`),
-    cancel: (id) => api.put(`/bookings/${id}/cancel`),
-    // Agent actions
+
+    // Agent: get available bookings
     getAvailable: () => api.get('/bookings/available'),
-    accept: (id) => api.put(`/bookings/${id}/accept`),
-    updateStatus: (id, status) => api.put(`/bookings/${id}/status`, { status }),
+
+    // Agent: accept booking
+    accept: (id) => api.patch(`/bookings/${id}/accept`),
+
+    // Agent: start service
+    start: (id) => api.patch(`/bookings/${id}/start`),
+
+    // Agent: complete service
+    complete: (id) => api.patch(`/bookings/${id}/complete`),
+
+    // User/Admin: cancel booking
+    cancel: (id) => api.patch(`/bookings/${id}/cancel`),
+
+    // Admin: get all bookings
+    getAll: (params) => api.get('/bookings/all', { params }), // Updated to point to /all
+
+    // Generic Access
+    getById: (id) => api.get(`/bookings/${id}`),
+
+    // Deprecated but kept for compatibility during migration if needed
+    updateStatus: (id, status) => {
+        if (status === 'in_progress') return api.patch(`/bookings/${id}/start`);
+        if (status === 'completed') return api.patch(`/bookings/${id}/complete`);
+        if (status === 'accepted') return api.patch(`/bookings/${id}/accept`);
+        if (status === 'cancelled') return api.patch(`/bookings/${id}/cancel`);
+        return Promise.reject(new Error(`Invalid status action: ${status}`));
+    }
 };
 
-// ─── Users (admin) ───
 export const usersAPI = {
-    getAll: (params) => api.get('/users', { params }),
+    getAll: () => api.get('/users'),
     getById: (id) => api.get(`/users/${id}`),
     update: (id, data) => api.put(`/users/${id}`, data),
     delete: (id) => api.delete(`/users/${id}`),
